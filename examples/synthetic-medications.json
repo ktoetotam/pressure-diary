@@ -1,0 +1,58 @@
+{
+  "summary": "Synthetic example: Before adjusting SampleMed-A on 05 Feb 2002, readings averaged around 160/96 with a pulse near 94 bpm and occasional Grade 3 evening spikes. After adjustment, readings settled near 135/82 and pulse dropped to ~74 bpm. Not medical advice.",
+  "profile": [
+    "65 years (synthetic)",
+    "78 kg, 176 cm (BMI 25)",
+    "Non-smoker",
+    "Occasional alcohol"
+  ],
+  "milestones": [
+    {
+      "date": "2002-02-05",
+      "label": "Med adjustment",
+      "table_note": "Medication adjusted here: SampleMed-A 5 mg and SampleMed-C 10 mg started on 05 Feb 2002"
+    }
+  ],
+  "items": [
+    {
+      "timing": "Morning (08:00)",
+      "name": "SampleMed-A",
+      "dose": "5 mg (1 tablet)",
+      "since": "2002-02-05",
+      "notes": "With water"
+    },
+    {
+      "timing": "Morning (08:00)",
+      "name": "SampleMed-B",
+      "dose": "25 mg (1/2 tablet)",
+      "since": "2002-01-01",
+      "notes": "After breakfast"
+    },
+    {
+      "timing": "Evening (20:00)",
+      "name": "SampleMed-C",
+      "dose": "10 mg (1 tablet)",
+      "since": "2002-02-05",
+      "notes": "Before bed"
+    }
+  ],
+  "points": [
+    {
+      "title": "Evening spikes before medication adjustment",
+      "detail": "Several Grade 3 readings (>=180/110) occurred in January before SampleMed-A was added.",
+      "ask": "Is the current dose stable enough to keep monitoring once daily?"
+    },
+    {
+      "title": "Borderline creatinine & total cholesterol",
+      "detail": "Creatinine 1.24 mg/dL and total cholesterol 238 mg/dL on 15 Jan 2002 (before med change).",
+      "ask": "Should we repeat creatinine, potassium, and lipids at the next visit?"
+    }
+  ],
+  "day_to_day": [
+    "Tablets: do not stop or change doses on your own.",
+    "Measuring: sit for 5 minutes, back supported, arm at heart level, then two readings one minute apart.",
+    "Standing up: rise slowly, especially after lying down.",
+    "Bring: the monitor and cuff, this overview, and the medication plan."
+  ],
+  "footer_note": "Synthetic demo report prepared for software testing from fictional readings, sample lab report, and sample medication plan. Not medical advice."
+}

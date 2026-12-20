@@ -1,21 +1,40 @@
 # Pressure Diary
 
-Turn a home blood pressure diary into a one-page visit summary and a printable record. Two agent skills handle logging and reporting. You can also use the Python scripts directly. Choose any report language by name. The agent can prepare several translations in one run.
+Turn a home blood pressure diary—monitor photos, handwritten notebooks, medication plans, and lab/ECG reports—into a unified, doctor-ready A4 PDF. Two agent skills handle logging and reporting. You can also use the Python scripts directly. Choose any report language by name. The agent can prepare several translations in one run.
+
+New here? Read the step-by-step **[User Manual & Use Cases](MANUAL.md)** (monitor photos, handwritten paper notebooks, multilingual doctor PDFs, medication schedules, and lab/ECG evidence).
 
 <table>
-<tr><td width="46%"><img alt="Fictional one-page visit summary with daily means and peaks" src="examples/summary.png"></td><td>
+<tr><td width="46%"><a href="examples/collage-report.png"><img alt="Five-page preview of the unified doctor-ready A4 PDF report" src="examples/collage-report.png"></a></td><td>
 
-**bp-log** saves a reading from text or an agent-readable monitor photo. It checks dates, times and numbers and flags exact duplicates.
+**bp-log** saves readings from text, a monitor photo, or a photo of a handwritten paper diary. It checks dates, times, and numbers (including `systolic > diastolic`), supports single or batch JSON input, flags exact duplicates, and archives original photos and messages as linked evidence.
 
-**bp-report** generates two A4 documents per language.
+**bp-report** generates one unified A4 PDF per language (`report-<lang>.pdf`):
 
-- The summary has four figures and two daily charts.
-- The full diary opens with [five full-width daily charts](examples/diary.png), followed by the summary, older charts and every reading in a paginated table.
+- **Page 1 — Visit summary:** Four KPIs (with Grade 2/3 counts), a "What to say in one minute" doctor summary, color-coded hypertension grade bands, full-span daily average & peak charts with medication-change markers, a dedicated pulse chart, and an emergency warning strip.
+- **Page 2 — Recent days, About me & medication plan:** Full-width charts for the latest 3–4 days (with symptom/rest tags) plus profile badges and your medication schedule (`--meds`).
+- **Page 3 — For the next appointment:** Numbered "Points to raise" with `Ask:` questions, done/open checks, practical day-to-day reminders, and red-flag emergency symptoms.
+- **Page 4 — Diagnostics & evidence:** Visual blood/lab reference-range bars, urine analyses, and ECG summaries with links to archived source files (`--labs`).
+- **Page 5+ — Measurements appendix:** Complete paginated table of every logged reading with grade colors, optional conditions/notes column, and medication-milestone dividers.
 
-The [fictional week](examples/synthetic.csv) contains 130 readings. It includes quick left/right rechecks, long gaps, an evening spike, missing pulse values and a partial final day. No account, messaging bot or browser is needed to run the scripts.
+The [fictional week](examples/synthetic.csv) contains 130 readings (paired with [synthetic-medications.json](examples/synthetic-medications.json) and [synthetic-labs.json](examples/synthetic-labs.json)). No account, messaging bot, or browser is needed to run the scripts.
 
 </td></tr>
 </table>
+
+## Input & output examples
+
+### Inputs (drop a photo or voice note into chat)
+
+<a href="examples/collage-inputs.png"><img alt="Four effortless ways to log health data: monitor photo, handwritten notebook, medication sheet, and lab/ECG report" src="examples/collage-inputs.png" width="820"></a>
+
+Synthetic input files: [collage-inputs.png](examples/collage-inputs.png) · [demo-monitor-photo.png](examples/demo-monitor-photo.png) · [demo-handwritten-diary.png](examples/demo-handwritten-diary.png) · [demo-medication-plan.png](examples/demo-medication-plan.png) · [demo-lab-report.png](examples/demo-lab-report.png) · [synthetic.csv](examples/synthetic.csv) · [synthetic-medications.json](examples/synthetic-medications.json) · [synthetic-labs.json](examples/synthetic-labs.json).
+
+### Output (unified doctor-ready A4 PDF)
+
+<a href="examples/collage-report.png"><img alt="Five-page preview of the synthetic doctor-ready A4 PDF report" src="examples/collage-report.png" width="820"></a>
+
+Full-size output preview: [collage-report.png](examples/collage-report.png) (generated from [synthetic.csv](examples/synthetic.csv), [synthetic-medications.json](examples/synthetic-medications.json), and [synthetic-labs.json](examples/synthetic-labs.json)).
 
 ## Choose your languages
 
@@ -45,10 +64,13 @@ Preferences and custom label files are stored under `~/.config/pressure-diary/`.
 From the repository root, use Python 3.11+ and [uv](https://docs.astral.sh/uv/). The first run may download Python packages. Linux hosts need DejaVu Sans regular and bold, for example the Debian package `fonts-dejavu-core`. The renderer also looks for Arial on macOS and Windows and Liberation Sans on Debian-based hosts.
 
 ```sh
-uv run --script plugin/skills/bp-report/scripts/report.py examples/synthetic.csv --demo --out output/demo
+uv run --script plugin/skills/bp-report/scripts/report.py examples/synthetic.csv \
+  --meds examples/synthetic-medications.json \
+  --labs examples/synthetic-labs.json \
+  --demo --out output/demo
 ```
 
-For English, choose `en` and open `output/demo/summary-en.pdf` and `output/demo/diary-en.pdf`. Choose a fresh output directory for each run. After setup, add `--offline` immediately after `uv run` to use cached packages.
+For English, choose `en` and open `output/demo/report-en.pdf`. Choose a fresh output directory for each run. After setup, add `--offline` immediately after `uv run` to use cached packages.
 
 Alternatively, install the pinned packages in an isolated Python environment.
 
@@ -70,7 +92,6 @@ Choose one method. Keep the two skill folders together. The reporter imports the
 | [Claude Code](https://code.claude.com/docs/en/plugins) | Launch `claude --plugin-dir ./plugin`. For persistent installation, run `/plugin marketplace add .` and `/plugin install pressure-diary@pressure-diary-tools` in Claude Code. |
 | [OpenClaw](https://docs.openclaw.ai/plugins/bundles) | Run `openclaw plugins install ./plugin`. Review the local source and requested skills before confirming. Some versions request `--force` for a local path and `--accept-capabilities` for the skills. Check `openclaw skills list` for both skills. |
 | [Gemini CLI](https://geminicli.com/docs/extensions/reference/) | Run `gemini extensions install ./plugin` and start a new session. |
-| [GitHub Copilot](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills) | Copy the two folders under `plugin/skills/` into the project's `.github/skills/` directory. |
 | Other Agent Skills hosts | Copy both folders into the host's supported skills directory. The host needs permission to run local Python scripts. |
 
 Start a fresh session. Try asking the agent to “Use bp-report on examples/synthetic.csv, mark it as demo data and make PDFs in a new local folder.” If you installed just the plugin, give the agent the full path to the example in the extracted repository.
@@ -95,7 +116,7 @@ date,time,systolic,diastolic,pulse,arm
 2001-04-01,10:18,136,90,76,unknown
 ```
 
-The logger writes exactly these six columns. The reporter requires only `date` (YYYY-MM-DD), `systolic` and `diastolic` (integer mmHg). Time uses local 24-hour HH:MM. Pulse is an integer in beats per minute. Arm accepts `left`, `right` or `unknown`. Optional values may be blank. For compatible existing diaries, the reporter ignores the optional columns `rested`, `on_tablets`, `symptoms` and `notes`. Other columns are rejected. The logger refuses to overwrite an extended CSV.
+The logger writes these six columns (or seven columns with an optional `notes` column when symptoms, rest, or context are provided). The reporter requires only `date` (YYYY-MM-DD), `systolic` and `diastolic` (integer mmHg). Time uses local 24-hour HH:MM. Pulse is an integer in beats per minute. Arm accepts `left`, `right` or `unknown`. Optional values may be blank. For compatible existing diaries, the reporter also accepts the optional columns `rested`, `on_tablets`, `symptoms`, `conditions`, and `notes`. Other columns are rejected. The logger refuses to overwrite an extended CSV.
 
 ### Reading the report
 

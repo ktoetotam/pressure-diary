@@ -83,11 +83,11 @@ class LanguageTests(unittest.TestCase):
         result = self.cli(REPORT, EXAMPLE, "--demo", "--out", self.root / "saved")
         self.assertEqual(
             [Path(f).name for f in result["files"]],
-            ["summary-pt-br.pdf", "diary-pt-br.pdf", "summary-en.pdf", "diary-en.pdf"],
+            ["report-pt-br.pdf", "report-en.pdf"],
         )
         self.assertIn("Pressão arterial", PdfReader(result["files"][0]).pages[0].extract_text())
         result = self.cli(REPORT, EXAMPLE, "--demo", "--lang", "bg", "--out", self.root / "once")
-        self.assertEqual(len(result["files"]), 2)
+        self.assertEqual(len(result["files"]), 1)
         self.assertEqual(languages.preference(), ["pt-br", "en"])
         self.assertNotIn("synthetic.csv", (languages.config_dir() / "languages.json").read_text())
 

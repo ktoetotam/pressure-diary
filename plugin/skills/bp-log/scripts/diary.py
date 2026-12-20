@@ -12,7 +12,8 @@ from datetime import date
 from pathlib import Path
 
 FIELDS = ("date", "time", "systolic", "diastolic", "pulse", "arm")
-OPTIONAL_IMPORT = {"rested", "on_tablets", "symptoms", "notes"}
+FIELDS_WITH_NOTES = ("date", "time", "systolic", "diastolic", "pulse", "arm", "notes")
+OPTIONAL_IMPORT = {"rested", "on_tablets", "symptoms", "notes", "conditions"}
 
 
 @dataclass(frozen=True)
@@ -23,9 +24,12 @@ class Reading:
     dia: int
     pulse: int | None
     arm: str
+    notes: str = ""
+    rested: str = ""
+    on_tablets: str = ""
 
-    def row(self):
-        return (
+    def row(self, include_notes=False):
+        base = (
             self.day.isoformat(),
             self.time,
             self.sys,
@@ -33,6 +37,7 @@ class Reading:
             self.pulse,
             self.arm,
         )
+        return (*base, self.notes) if include_notes else base
 
 
 def parse(row):
@@ -55,8 +60,22 @@ def parse(row):
     arm = row.get("arm", "").strip().lower() or "unknown"
     if arm not in {"left", "right", "unknown"}:
         raise ValueError("arm must be left, right or unknown")
+    sys_val = number("systolic")
+    dia_val = number("diastolic")
+    if sys_val <= dia_val:
+        raise ValueError("systolic must be greater than diastolic")
     pulse = None if row.get("pulse", "").strip() in {"", "-", "—"} else number("pulse")
-    return Reading(day, clock, number("systolic"), number("diastolic"), pulse, arm)
+    rested = (row.get("rested") or "").strip()
+    on_tablets = (row.get("on_tablets") or "").strip()
+    note_parts = [
+        (row.get(k) or "").strip()
+        for k in ("symptoms", "conditions", "notes")
+        if (row.get(k) or "").strip()
+    ]
+    if rested.lower() in {"yes", "true", "1", "rested"} and not any("rest" in p.lower() for p in note_parts):
+        note_parts.insert(0, "After rest")
+    notes = "; ".join(dict.fromkeys(note_parts)).replace("\r", " ").replace("\n", " ")[:240]
+    return Reading(day, clock, sys_val, dia_val, pulse, arm, notes, rested, on_tablets)
 
 
 def read(path: Path, *, writable=False):
@@ -70,8 +89,8 @@ def read(path: Path, *, writable=False):
             or set(fields) - set(FIELDS) - OPTIONAL_IMPORT
         ):
             raise ValueError("unsupported columns. Use the single-person CSV schema")
-        if writable and tuple(fields) != FIELDS:
-            raise ValueError("append requires the exact six-column diary header")
+        if writable and tuple(fields) not in (FIELDS, FIELDS_WITH_NOTES):
+            raise ValueError("append requires the six-column or seven-column (with notes) diary header")
         rows = []
         for raw in reader:
             if None in raw or None in raw.values():
@@ -98,14 +117,15 @@ def append(path: Path, record: Reading, *, repeat=False):
         rows = read(path, writable=True) if path.exists() else []
         if not repeat and record in rows:
             raise ValueError("identical entry already present. Confirm a repeat before --repeat")
+        include_notes = bool(record.notes) or any(r.notes for r in rows)
         with tempfile.NamedTemporaryFile(
             mode="w", dir=path.parent, encoding="utf-8", newline="", delete=False
         ) as out:
             tmp = Path(out.name)
             writer = csv.writer(out, lineterminator="\n")
-            writer.writerow(FIELDS)
-            writer.writerows(r.row() for r in rows)
-            writer.writerow(record.row())
+            writer.writerow(FIELDS_WITH_NOTES if include_notes else FIELDS)
+            writer.writerows(r.row(include_notes) for r in rows)
+            writer.writerow(record.row(include_notes))
             out.flush()
             os.fsync(out.fileno())
         os.replace(tmp, path)
@@ -125,15 +145,36 @@ def main():
     import sys
 
     try:
-        fields = json.load(sys.stdin)
-        if (
-            not isinstance(fields, dict)
-            or not {"date", "systolic", "diastolic"} <= fields.keys()
-            or fields.keys() - set(FIELDS)
-        ):
-            raise ValueError("pass one JSON reading on stdin with date, systolic and diastolic")
-        record = parse({k: str(v) if v is not None else "" for k, v in fields.items()})
-        print(f"Recorded. Diary rows: {append(args.file, record, repeat=args.repeat)}")
+        payload = json.load(sys.stdin)
+        items = payload if isinstance(payload, list) else [payload]
+        if not items:
+            raise ValueError("pass at least one JSON reading on stdin")
+        recorded = 0
+        total = 0
+        for idx, fields in enumerate(items, 1):
+            if (
+                not isinstance(fields, dict)
+                or not {"date", "systolic", "diastolic"} <= fields.keys()
+                or fields.keys() - set(FIELDS_WITH_NOTES) - OPTIONAL_IMPORT
+            ):
+                prefix = f"item {idx}: " if isinstance(payload, list) else ""
+                raise ValueError(
+                    f"{prefix}pass JSON reading(s) on stdin with date, systolic and diastolic"
+                )
+            try:
+                record = parse({k: str(v) if v is not None else "" for k, v in fields.items()})
+                total = append(args.file, record, repeat=args.repeat)
+                recorded += 1
+            except (ValueError, csv.Error, OSError) as exc:
+                if isinstance(payload, list):
+                    raise ValueError(
+                        f"item {idx} failed after {recorded} recorded: {exc}"
+                    ) from None
+                raise
+        if isinstance(payload, list):
+            print(f"Recorded {recorded}. Diary rows: {total}")
+        else:
+            print(f"Recorded. Diary rows: {total}")
     except (ValueError, csv.Error, OSError) as exc:
         parser.exit(2, f"Could not record reading: {exc}\n")
 

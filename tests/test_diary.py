@@ -48,6 +48,8 @@ class DiaryTest(unittest.TestCase):
             "2001-03-01,31:03,115,74,,left",
             "2001-03-01,,=8+8,78,,right",
             "2001-03-01,,115,72,76",
+            "2001-03-01,09:00,80,120,70,left",
+            "2001-03-01,09:00,100,100,70,left",
         ):
             self.path.write_text(",".join(diary.FIELDS) + "\n" + row)
             with self.assertRaises(ValueError):
@@ -68,7 +70,7 @@ class DiaryTest(unittest.TestCase):
     def test_one_day_and_no_pulse(self):
         diary.append(self.path, self.item)
         report.generate(self.path, self.out, ["en"])
-        self.assertIn("115/79", PdfReader(self.out / "summary-en.pdf").pages[0].extract_text())
+        self.assertIn("115/79", PdfReader(self.out / "report-en.pdf").pages[0].extract_text())
         with self.assertRaises(ValueError):
             report.generate(self.path, self.out, ["en"])
 
@@ -86,32 +88,26 @@ class DiaryTest(unittest.TestCase):
                         77,
                         73 if i % 2 else "",
                         "right",
-                        "EXCLUDED-CANARY",
+                        "After rest; mild headache",
                     ]
                 )
-        with self.assertRaises(ValueError):
-            diary.append(self.path, self.item)
         result = report.generate(self.path, self.out, ["en", "ru", "bg"])
-        self.assertEqual(len(result["files"]), 6)
+        self.assertEqual(len(result["files"]), 3)
         for lang in ["en", "ru", "bg"]:
-            summary = PdfReader(self.out / f"summary-{lang}.pdf")
-            self.assertEqual(len(summary.pages), 1)
-            short = summary.pages[0].extract_text()
-            self.assertIn("153", short)
-            self.assertIn("08.01.2003", short)
-            full = PdfReader(self.out / f"diary-{lang}.pdf")
-            pages = [p.extract_text() for p in full.pages]
-            self.assertIn("13.01.2003", pages[0])
-            self.assertNotIn("12.01.2003", pages[0])
-            self.assertIn("125/77", pages[1])
-            self.assertIn("01.01.2003", pages[2])
-            self.assertEqual(len(pages), 12)
+            pdf = PdfReader(self.out / f"report-{lang}.pdf")
+            pages = [p.extract_text() for p in pdf.pages]
+            self.assertIn("153", pages[0])
+            self.assertIn("01.01.2003 – 17.01.2003", pages[0])
+            self.assertIn("14.01.2003", pages[1])
+            self.assertNotIn("13.01.2003", pages[1])
+            self.assertIn("125/77", pages[0])
+            self.assertEqual(len(pages), 8)
             self.assertEqual(sum(p.count("08:30") for p in pages[-6:]), 153)
-            for pdf in (summary, full):
-                text = str(pdf.metadata) + " ".join(page.extract_text() for page in pdf.pages)
-                for marker in ("EXCLUDED-CANARY", self.path.name, str(self.root)):
-                    self.assertNotIn(marker, text)
-                self.assertEqual(pdf.metadata.author, "Pressure Diary")
+            self.assertIn("After rest; mild headache", pages[-1])
+            text = str(pdf.metadata) + " ".join(pages)
+            for marker in (self.path.name, str(self.root)):
+                self.assertNotIn(marker, text)
+            self.assertEqual(pdf.metadata.author, "Pressure Diary")
 
     def test_synthetic_demo(self):
         source = ROOT / "examples" / "synthetic.csv"
@@ -138,28 +134,91 @@ class DiaryTest(unittest.TestCase):
         self.assertGreaterEqual(close_pairs, 30)
         result = report.generate(source, self.out, ["en", "ru", "bg"], True)
         self.assertEqual(result["readings"], 130)
-        self.assertEqual(len(result["files"]), 6)
+        self.assertEqual(len(result["files"]), 3)
         labels = {"en": "SYNTHETIC EXAMPLE", "ru": "ВЫМЫШЛЕННЫЕ ДАННЫЕ", "bg": "ПРИМЕРНИ ДАННИ"}
         for path in result["files"]:
-            kind, lang = Path(path).stem.split("-")
+            _, lang = Path(path).stem.split("-")
             pages = PdfReader(path).pages
-            self.assertEqual(len(pages), 1 if kind == "summary" else 8)
+            self.assertEqual(len(pages), 7)
             for page in pages:
                 self.assertIn(labels[lang], page.extract_text())
 
     def test_severe_values(self):
         day = date(2004, 5, 3)
-        data = [(180, 120), (181, 87), (168, 121), (187, 122)]
+        data = [(179, 109), (180, 87), (154, 110), (187, 122)]
         rows = [diary.Reading(day, "", s, d, None, "unknown") for s, d in data]
         self.assertEqual(list(map(report.exceeds, rows)), [False, True, True, True])
         for row in rows:
             diary.append(self.path, row)
         report.generate(self.path, self.out, ["en"])
-        doc = PdfReader(self.out / "diary-en.pdf")
+        doc = PdfReader(self.out / "report-en.pdf")
         for page in doc.pages[:2]:
             self.assertIn("3 / 4", page.extract_text())
         self.assertIn("187/122", doc.pages[0].extract_text())
-        self.assertIn("Systolic > 180 or diastolic > 120", doc.pages[0].extract_text())
+        self.assertIn("Grade 3 crisis", doc.pages[0].extract_text())
+
+    def test_batch_json_array_and_partial_failure(self):
+        cli = [sys.executable, diary.__file__, self.path]
+        batch = json.dumps(
+            [
+                dict(date="2001-04-01", time="10:18", systolic=136, diastolic=90, pulse=76),
+                dict(date="2001-04-01", time="13:40", systolic=132, diastolic=84, pulse=74, arm="left"),
+            ]
+        )
+        result = subprocess.run(cli, input=batch, text=True, capture_output=True, check=True)
+        self.assertIn("Recorded 2. Diary rows: 2", result.stdout)
+        self.assertEqual(len(diary.read(self.path)), 2)
+
+        bad_batch = json.dumps(
+            [
+                dict(date="2001-04-02", time="06:18", systolic=145, diastolic=90),
+                dict(date="2001-04-02", time="09:00", systolic=80, diastolic=130),
+            ]
+        )
+        failed = subprocess.run(cli, input=bad_batch, text=True, capture_output=True)
+        self.assertEqual(failed.returncode, 2)
+        self.assertIn("item 2 failed after 1 recorded", failed.stderr)
+        self.assertEqual(len(diary.read(self.path)), 3)
+
+    def test_100_day_overview_and_date_filters(self):
+        start = date(2002, 1, 1)
+        with self.path.open("w", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(diary.FIELDS)
+            for d in range(100):
+                day = (start + timedelta(days=d)).isoformat()
+                writer.writerow([day, "08:15", 160 - d // 4, 96 - d // 6, 94 - d // 5, "left"])
+                writer.writerow([day, "20:30", 165 - d // 4, 98 - d // 6, 96 - d // 5, "right"])
+        meds = self.root / "meds.json"
+        meds.write_text(
+            json.dumps(
+                {
+                    "summary": "BP and pulse improved after starting SampleMed-A on 5 Feb.",
+                    "profile": ["65 years", "Non-smoker"],
+                    "items": [{"name": "SampleMed-A", "dose": "5 mg", "timing": "Morning", "since": "2002-02-05"}],
+                    "milestones": [{"date": "2002-02-05", "label": "Med change", "table_note": "On tablets from 5 Feb"}],
+                    "points": [{"title": "Follow-up dose", "detail": "Readings settled.", "ask": "Keep current dose?"}],
+                    "day_to_day": ["Measuring: sit 5 min before taking a reading."],
+                }
+            )
+        )
+        labs = ROOT / "examples" / "synthetic-labs.json"
+        result = report.generate(self.path, self.out, ["en"], demo=True, meds=meds, labs=labs)
+        self.assertEqual(result["readings"], 200)
+        pdf = PdfReader(self.out / "report-en.pdf")
+        # Overview + Recent/Meds + Appointment + Labs + 7 table pages (200 rows + 1 milestone / 30)
+        self.assertEqual(len(pdf.pages), 11)
+        self.assertIn("About me", pdf.pages[1].extract_text())
+        self.assertIn("SampleMed-A", pdf.pages[1].extract_text())
+        self.assertIn("Points to raise", pdf.pages[2].extract_text())
+        self.assertIn("Day to day", pdf.pages[2].extract_text())
+        self.assertIn("Creatinine", pdf.pages[3].extract_text())
+        all_text = " ".join(p.extract_text() for p in pdf.pages)
+        self.assertIn("On tablets from 5 Feb", all_text)
+        recent = report.generate(self.path, self.root / "recent", ["en"], days=14)
+        self.assertEqual(recent["readings"], 28)
+        since = report.generate(self.path, self.root / "since", ["en"], since="2002-04-01")
+        self.assertEqual(since["readings"], 20)
 
     def test_lock(self):
         lock = self.path.with_name(self.path.name + ".lock")

@@ -1,0 +1,91 @@
+{
+  "panelDate": "2002-01-15",
+  "evidence": "evidence/labs/demo-lab-report.png",
+  "markers": [
+    {
+      "name": "Creatinine",
+      "subtitle": "kidney function",
+      "value": 1.24,
+      "unit": "mg/dL",
+      "low": 0.7,
+      "high": 1.2,
+      "status": "high",
+      "date": "2002-01-15",
+      "evidence": "evidence/labs/demo-lab-report.png"
+    },
+    {
+      "name": "eGFR",
+      "subtitle": "kidney filtering rate",
+      "value": 64,
+      "unit": "mL/min",
+      "low": 60,
+      "high": 120,
+      "status": "ok",
+      "date": "2002-01-15",
+      "evidence": "evidence/labs/demo-lab-report.png"
+    },
+    {
+      "name": "Potassium",
+      "subtitle": "electrolyte",
+      "value": 4.4,
+      "unit": "mmol/L",
+      "low": 3.5,
+      "high": 5.1,
+      "status": "ok",
+      "date": "2002-01-15",
+      "evidence": "evidence/labs/demo-lab-report.png"
+    },
+    {
+      "name": "Total Cholesterol",
+      "subtitle": "lipids",
+      "value": 238,
+      "unit": "mg/dL",
+      "low": 120,
+      "high": 200,
+      "status": "high",
+      "date": "2002-01-15",
+      "evidence": "evidence/labs/demo-lab-report.png"
+    },
+    {
+      "name": "Fasting Glucose",
+      "subtitle": "blood sugar",
+      "value": 104,
+      "unit": "mg/dL",
+      "low": 70,
+      "high": 99,
+      "status": "high",
+      "date": "2002-01-15",
+      "evidence": "evidence/labs/demo-lab-report.png"
+    }
+  ],
+  "checks": [
+    {
+      "done": true,
+      "name": "Resting ECG",
+      "date": "2002-01-18",
+      "result": "Sinus rhythm, 88 bpm, no acute changes",
+      "evidence": "evidence/labs/demo-lab-report.png"
+    },
+    {
+      "done": true,
+      "name": "Urine protein dipstick",
+      "date": "2002-01-15",
+      "result": "Negative",
+      "evidence": "evidence/labs/demo-lab-report.png"
+    },
+    {
+      "done": false,
+      "name": "Repeat creatinine & potassium after medication change",
+      "date": "",
+      "result": "Scheduled for next visit",
+      "evidence": ""
+    },
+    {
+      "done": false,
+      "name": "24-hour ambulatory BP monitor",
+      "date": "",
+      "result": "Ask doctor if needed",
+      "evidence": ""
+    }
+  ]
+}
