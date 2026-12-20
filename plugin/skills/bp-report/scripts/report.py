@@ -90,7 +90,7 @@ def span(days):
     def fmt(day):
         return day.strftime("%d.%m.%Y")
 
-    return fmt(days[0]) if len(days) == 1 else fmt(days[0]) + " – " + fmt(days[-1])
+    return fmt(days[0]) if days[0] == days[-1] else fmt(days[0]) + " – " + fmt(days[-1])
 
 
 def batches(items, size):
@@ -227,7 +227,7 @@ class Document:
             self.line(left - 5, y(tick), right + 5, y(tick), "#DA8593" if flag else GRID)
             self.c.setDash()
             self.text(
-                left - 10,
+                left - (20 if daily else 10),
                 y(tick) + 3,
                 tick,
                 9 if daily else 8,

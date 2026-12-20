@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -113,11 +114,38 @@ class DiaryTest(unittest.TestCase):
                 self.assertEqual(pdf.metadata.author, "Pressure Diary")
 
     def test_synthetic_demo(self):
-        result = report.generate(ROOT / "examples" / "synthetic.csv", self.out, ["en"], True)
-        self.assertEqual(result["readings"], 29)
+        source = ROOT / "examples" / "synthetic.csv"
+        rows = diary.read(source)
+        self.assertEqual(len(set(rows)), 130)
+        counts = Counter(r.day for r in rows)
+        self.assertEqual(len(counts), 7)
+        self.assertGreaterEqual(max(counts.values()), 30)
+        self.assertTrue(any(not r.time for r in rows))
+        self.assertTrue(any(r.pulse is None for r in rows))
+        self.assertTrue(any(r.arm == "unknown" for r in rows))
+
+        def minutes(clock):
+            hours, mins = map(int, clock.split(":"))
+            return hours * 60 + mins
+
+        close_pairs = sum(
+            a.day == b.day
+            and bool(a.time and b.time)
+            and {a.arm, b.arm} == {"left", "right"}
+            and 0 <= minutes(b.time) - minutes(a.time) <= 2
+            for a, b in zip(rows, rows[1:])
+        )
+        self.assertGreaterEqual(close_pairs, 30)
+        result = report.generate(source, self.out, report.LANG, True)
+        self.assertEqual(result["readings"], 130)
+        self.assertEqual(len(result["files"]), 6)
+        labels = {"en": "SYNTHETIC EXAMPLE", "ru": "ВЫМЫШЛЕННЫЕ ДАННЫЕ", "bg": "ПРИМЕРНИ ДАННИ"}
         for path in result["files"]:
-            for page in PdfReader(path).pages:
-                self.assertIn("SYNTHETIC EXAMPLE", page.extract_text())
+            kind, lang = Path(path).stem.split("-")
+            pages = PdfReader(path).pages
+            self.assertEqual(len(pages), 1 if kind == "summary" else 8)
+            for page in pages:
+                self.assertIn(labels[lang], page.extract_text())
 
     def test_severe_values(self):
         day = date(2004, 5, 3)

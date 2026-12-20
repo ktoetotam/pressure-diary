@@ -12,7 +12,7 @@ Turn a home blood pressure diary into a one-page visit summary and a printable r
 - The summary has four figures and two daily charts.
 - The full diary opens with [five full-width daily charts](examples/diary.png), followed by the summary, older charts and every reading in a paginated table.
 
-The example uses [fictional measurements](examples/synthetic.csv). No account, messaging bot or browser is needed to run the scripts.
+The [fictional week](examples/synthetic.csv) contains 130 readings. It includes quick left/right rechecks, long gaps, an evening spike, missing pulse values and a partial final day. No account, messaging bot or browser is needed to run the scripts.
 
 </td></tr>
 </table>
@@ -58,7 +58,7 @@ Use a separate private folder for each person. To try the logging script with a 
 
 ```sh
 demo_dir=$(mktemp -d)
-printf '%s\n' '{"date":"2001-04-01","time":"07:30","systolic":124,"diastolic":80,"pulse":66,"arm":"left"}' |
+printf '%s\n' '{"date":"2001-04-01","time":"10:18","systolic":136,"diastolic":90,"pulse":76,"arm":"unknown"}' |
   python3 plugin/skills/bp-log/scripts/diary.py "$demo_dir/diary.csv"
 uv run --offline --script plugin/skills/bp-report/scripts/report.py "$demo_dir/diary.csv" --demo --out "$demo_dir/reports"
 ```
@@ -69,7 +69,7 @@ For real data, send one JSON object over standard input, keep the diary outside 
 
 ```csv
 date,time,systolic,diastolic,pulse,arm
-2001-04-01,07:30,124,80,66,left
+2001-04-01,10:18,136,90,76,unknown
 ```
 
 The logger writes exactly these six columns. The reporter requires only `date` (YYYY-MM-DD), `systolic` and `diastolic` (integer mmHg). Time uses local 24-hour HH:MM. Pulse is an integer in beats per minute. Arm accepts `left`, `right` or `unknown`. Optional values may be blank. For compatible existing diaries, the reporter ignores the optional columns `rested`, `on_tablets`, `symptoms` and `notes`. Other columns are rejected. The logger refuses to overwrite an extended CSV.
