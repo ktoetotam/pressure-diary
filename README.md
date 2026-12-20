@@ -1,0 +1,95 @@
+# Pressure Diary
+
+Turn a home blood pressure diary into a one-page visit summary and a printable record. Two agent skills handle logging and reporting. You can also use the Python scripts directly. Reports are available in English, Russian and Bulgarian.
+
+<table>
+<tr><td width="46%"><img alt="Fictional one-page visit summary with daily means and peaks" src="examples/summary.png"></td><td>
+
+**bp-log** saves a reading from text or an agent-readable monitor photo. It checks dates, times and numbers and flags exact duplicates.
+
+**bp-report** generates two A4 documents per language.
+
+- The summary has four figures and two daily charts.
+- The full diary opens with the five latest recorded days, followed by the summary, older charts and every reading in a paginated table.
+
+The example uses [fictional measurements](examples/synthetic.csv). No account, messaging bot or browser is needed to run the scripts.
+
+</td></tr>
+</table>
+
+## Try it with fictional data
+
+From the repository root, use Python 3.11+ and [uv](https://docs.astral.sh/uv/). The first run may download Python packages. Linux hosts need DejaVu Sans regular and bold, for example the Debian package `fonts-dejavu-core`. The renderer also looks for Arial on macOS and Windows and Liberation Sans on Debian-based hosts.
+
+```sh
+uv run --script plugin/skills/bp-report/scripts/report.py examples/synthetic.csv --demo --lang en ru bg --out output/demo
+```
+
+Open `output/demo/summary-en.pdf` and `output/demo/diary-en.pdf`. Choose a fresh output directory for each run. After setup, add `--offline` immediately after `uv run` to use cached packages.
+
+Alternatively, install the pinned packages in an isolated Python environment.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python plugin/skills/bp-report/scripts/report.py examples/synthetic.csv --demo --out output/first
+```
+
+On Windows use `.venv\Scripts\python.exe` for the virtual environment commands.
+
+## Install the two skills
+
+Choose one method. Keep the two skill folders together. The reporter imports the diary parser. Give your agent the path to the Python environment above or make uv available to it. Review local plugins before installing. Only the two skills and their scripts are needed at runtime.
+
+| Host | Install from the extracted repository root |
+| --- | --- |
+| [Codex](https://developers.openai.com/plugins/build/plugins) | Run `codex plugin marketplace add .` followed by `codex plugin add pressure-diary@pressure-diary-tools`. |
+| [Claude Code](https://code.claude.com/docs/en/plugins) | Launch `claude --plugin-dir ./plugin`. For persistent installation, run `/plugin marketplace add .` and `/plugin install pressure-diary@pressure-diary-tools` in Claude Code. |
+| [OpenClaw](https://docs.openclaw.ai/plugins/bundles) | Run `openclaw plugins install ./plugin`. Review the local source and requested skills before confirming. Some versions request `--force` for a local path and `--accept-capabilities` for the skills. Check `openclaw skills list` for both skills. |
+| [Gemini CLI](https://geminicli.com/docs/extensions/reference/) | Run `gemini extensions install ./plugin` and start a new session. |
+| [GitHub Copilot](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills) | Copy the two folders under `plugin/skills/` into the project's `.github/skills/` directory. |
+| Other Agent Skills hosts | Copy both folders into the host's supported skills directory. The host needs permission to run local Python scripts. |
+
+Start a fresh session. Try asking the agent to “Use bp-report on examples/synthetic.csv, mark it as demo data and make English and Bulgarian PDFs in a new local folder.” If you installed just the plugin, give the agent the full path to the example in the extracted repository.
+
+## Record measurements
+
+Use a separate private folder for each person. To try the logging script with a fictional reading in a disposable directory on macOS or Linux, run
+
+```sh
+demo_dir=$(mktemp -d)
+printf '%s\n' '{"date":"2001-04-01","time":"07:30","systolic":124,"diastolic":80,"pulse":66,"arm":"left"}' |
+  python3 plugin/skills/bp-log/scripts/diary.py "$demo_dir/diary.csv"
+uv run --offline --script plugin/skills/bp-report/scripts/report.py "$demo_dir/diary.csv" --demo --out "$demo_dir/reports"
+```
+
+For real data, send one JSON object over standard input, keep the diary outside the repo, omit `--demo` and choose a private output directory. Avoid placing private values in shell history. A duplicate is rejected unless you explicitly add `--repeat`. If a write is interrupted, check the CSV and confirm no writer is running before removing a stale adjacent `.lock` file.
+
+### CSV format
+
+```csv
+date,time,systolic,diastolic,pulse,arm
+2001-04-01,07:30,124,80,66,left
+```
+
+The logger writes exactly these six columns. The reporter requires only `date` (YYYY-MM-DD), `systolic` and `diastolic` (integer mmHg). Time uses local 24-hour HH:MM. Pulse is an integer in beats per minute. Arm accepts `left`, `right` or `unknown`. Optional values may be blank. For compatible existing diaries, the reporter ignores the optional columns `rested`, `on_tablets`, `symptoms` and `notes`. Other columns are rejected. The logger refuses to overwrite an extended CSV.
+
+### Reading the report
+
+- Each measurement has equal weight. Averages round to the nearest whole number with halves rounded up. Missing pulses are excluded.
+- The daily peak is the highest systolic value paired with the diastolic value from that measurement. The first matching CSV row wins a tie.
+- The four figures cover the complete input. The final count shows readings with systolic pressure strictly above 180 mmHg. It is a count, with no treatment recommendation.
+- The summary charts cover up to ten most recent recorded days. Earlier daily charts appear in the appendix. The individual day plots follow file order at equal spacing. A dash indicates missing data.
+- The scripts verify the one-page length and extract every table row from the finished PDF before releasing the files.
+
+## Privacy and scope
+
+The example is synthetic. **Reports you generate from real measurements contain sensitive information.** Dates, times and values can identify someone even when names are absent. Review every file before sharing. Only use a single person's data per input. The scripts cannot recognize mixed records from numbers alone.
+
+The scripts make no network calls. Your agent host, model provider, shell history, chat logs and backups may retain inputs. Use the local CLI if you do not want readings to pass through an agent. No Telegram integration, cloud upload, patient profile or medication history is bundled. The tools summarize records and offer no diagnosis or treatment advice.
+
+## Development
+
+Run `uv run --with-requirements requirements.txt python -B -m unittest discover -s tests -v` from the repository root. Tests use fictional records, including a multi-page diary, and check that free-text notes and file paths stay out of reports.
+
+The [MIT license](LICENSE) attributes the project to Pressure Diary contributors. Share reviewed source archives. Publishing from a personal account or making new commits under a personal Git identity can reveal who you are.

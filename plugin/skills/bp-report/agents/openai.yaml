@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blood Pressure Report"
+  short_description: "Make a one-page summary and a complete PDF diary"
+  default_prompt: "Use $bp-report to prepare a local PDF summary and a full report from my selected diary."

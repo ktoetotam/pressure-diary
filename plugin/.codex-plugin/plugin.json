@@ -1,0 +1,14 @@
+{
+  "name": "pressure-diary",
+  "version": "1.0.0",
+  "description": "Record home blood pressure and generate local PDF reports in English, Russian or Bulgarian.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Pressure Diary",
+    "shortDescription": "Log home measurements and prepare a one-page PDF"
+  },
+  "author": {
+    "name": "Pressure Diary contributors"
+  },
+  "license": "MIT"
+}

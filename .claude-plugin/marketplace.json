@@ -1,0 +1,14 @@
+{
+  "name": "pressure-diary-tools",
+  "owner": {
+    "name": "Pressure Diary contributors"
+  },
+  "plugins": [
+    {
+      "name": "pressure-diary",
+      "source": "./plugin",
+      "description": "Home measurements and local PDF reports"
+    }
+  ],
+  "description": "Local blood pressure logging and printable reports"
+}

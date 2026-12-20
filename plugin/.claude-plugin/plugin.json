@@ -1,0 +1,9 @@
+{
+  "name": "pressure-diary",
+  "version": "1.0.0",
+  "description": "Log home blood pressure readings and make a one-page PDF and a full diary locally.",
+  "author": {
+    "name": "Pressure Diary contributors"
+  },
+  "license": "MIT"
+}

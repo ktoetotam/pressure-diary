@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blood Pressure Log"
+  short_description: "Save a blood pressure reading in a private CSV"
+  default_prompt: "Use $bp-log to record this measurement in my selected diary."

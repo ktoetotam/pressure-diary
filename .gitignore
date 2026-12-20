@@ -1,0 +1,27 @@
+# Personal diaries, outputs, caches and local credentials
+*.csv
+!examples/synthetic.csv
+*.pdf
+*.log
+*.jsonl
+*.tsv
+*.xlsx
+*.sqlite*
+*.zip
+*.lock
+*.pem
+*.key
+.env*
+.DS_Store
+.eslintcache
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.idea/
+.vscode/
+data/
+private/
+output/
+reports/
