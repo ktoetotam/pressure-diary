@@ -10,7 +10,7 @@ Turn a home blood pressure diary into a one-page visit summary and a printable r
 **bp-report** generates two A4 documents per language.
 
 - The summary has four figures and two daily charts.
-- The full diary opens with the five latest recorded days, followed by the summary, older charts and every reading in a paginated table.
+- The full diary opens with [five full-width daily charts](examples/diary.png), followed by the summary, older charts and every reading in a paginated table.
 
 The example uses [fictional measurements](examples/synthetic.csv). No account, messaging bot or browser is needed to run the scripts.
 
@@ -78,7 +78,9 @@ The logger writes exactly these six columns. The reporter requires only `date` (
 
 - Each measurement has equal weight. Averages round to the nearest whole number with halves rounded up. Missing pulses are excluded.
 - The daily peak is the highest systolic value paired with the diastolic value from that measurement. The first matching CSV row wins a tie.
-- The four figures cover the complete input. The final count shows readings with systolic pressure strictly above 180 mmHg. It is a count, with no treatment recommendation.
+- The four figures cover the complete input. The last figure counts readings above the [American Heart Association severe range thresholds](https://www.heart.org/en/health-topics/high-blood-pressure/understanding-blood-pressure-readings) for adults. A systolic value above 180 or a diastolic value above 120 mmHg counts once per reading, even if both qualify. These highlights do not establish an emergency. This display is intended for nonpregnant adults.
+- Red diamonds mark individual values over those limits on the daily detail and peak charts. Pink shading marks the systolic range above 180 only. The count includes all qualifying readings, even when a different reading represents that day's peak.
+- Each daily header shows the date, average pressure, highest systolic pair and its time, average pulse and count above threshold. Individual pulse values remain in the tables.
 - The summary charts cover up to ten most recent recorded days. Earlier daily charts appear in the appendix. The individual day plots follow file order at equal spacing. A dash indicates missing data.
 - The scripts verify the one-page length and extract every table row from the finished PDF before releasing the files.
 

@@ -30,6 +30,15 @@ from diary import read  # noqa: E402
 
 NAVY, MUTED, GRID = "#142D46", "#496075", "#D5E2EB"
 BLUE, TEAL, VIOLET, GOLD = "#2459B4", "#00776D", "#764599", "#AC420E"
+RED = "#B51F39"
+LIMITS = (180, 120)
+
+
+def exceeds(row):
+    """Count a paired measurement once even when both components cross their limits."""
+    return row.sys > LIMITS[0] or row.dia > LIMITS[1]
+
+
 W, H = A4
 L, R = 36, W - 36
 LANG = ("en", "ru", "bg")
@@ -102,13 +111,8 @@ class Document:
         for r in rows:
             self.groups[r.day].append(r)
         self.days = sorted(self.groups)
-        self.low = max(0, min(min(r.dia, r.sys) for r in rows) // 20 * 20 - 20)
-        high = max(max(r.sys, r.dia) for r in rows)
-        self.step = max(20, ((high + 9 - self.low + 39) // 40) * 10)
-        self.high = self.low + 4 * self.step
-        pulse = [r.pulse for r in rows if r.pulse is not None]
-        self.plow = max(0, min(pulse + [50]) // 10 * 10)
-        self.phigh = ((max(pulse + [100]) + 9) // 10) * 10
+        self.low = min(40, min(min(r.sys, r.dia) for r in rows) // 20 * 20)
+        self.high = max(220, ((max(max(r.sys, r.dia) for r in rows) + 19) // 20) * 20)
 
     def t(self, en, ru, bg):
         return (en, ru, bg)[self.lang]
@@ -174,43 +178,61 @@ class Document:
         )
         self.c.showPage()
 
-    def legend(self, y, pulse=False):
+    def diamond(self, x, y, size=4.5):
+        c = self.c
+        c.saveState()
+        c.setFillColor(HexColor(RED))
+        c.setStrokeColor(HexColor("#ffffff"))
+        c.setLineWidth(0.9)
+        path = c.beginPath()
+        path.moveTo(x, H - y + size)
+        path.lineTo(x + size, H - y)
+        path.lineTo(x, H - y - size)
+        path.lineTo(x - size, H - y)
+        path.close()
+        c.drawPath(path, stroke=1, fill=1)
+        c.restoreState()
+
+    def legend(self, y):
         for x, label, color in [
             (L + 4, self.t("Systolic", "Верхнее", "Горно"), BLUE),
-            (L + 114, self.t("Diastolic", "Нижнее", "Долно"), TEAL),
+            (L + 93, self.t("Diastolic", "Нижнее", "Долно"), TEAL),
         ]:
             self.dot(x, y - 3, color, 3.3)
             self.text(x + 9, y, label, 10, color, True)
-        if pulse:
-            self.dot(L + 226, y - 3, VIOLET, 3.3)
-            self.text(
-                L + 235,
-                y,
-                self.t("Pulse · bpm", "Пульс · уд/мин", "Пулс · уд./мин"),
-                10,
-                VIOLET,
-                True,
-            )
+        label = self.t(
+            "Systolic > 180 or diastolic > 120",
+            "Верхнее > 180 или нижнее > 120",
+            "Горно > 180 или долно > 120",
+        )
+        self.diamond(L + 192, y - 3)
+        self.text(L + 201, y, label, 9.5, RED, True)
         self.text(R, y, self.t("mmHg", "мм рт. ст.", "mmHg"), 10, MUTED, False, "right")
 
-    def graph(self, data, top, height, left, right, *, daily=False, pulse=False):
-        lo, hi = (self.plow, self.phigh) if pulse else (self.low, self.high)
+    def graph(self, data, top, height, left, right, *, daily=False, readings=True):
+        lo, hi = self.low, self.high
 
         def y(v):
             return top + height * (hi - v) / (hi - lo)
 
-        if pulse:
-            self.rect(left - 5, top - 3, right - left + 10, height + 6, "#F6F3FA")
-        for tick in [lo, hi] if pulse else range(lo, hi + 1, self.step):
-            if not pulse:
-                self.line(left - 4, y(tick), right + 4, y(tick))
+        if readings:
+            self.rect(left - 5, top, right - left + 10, y(180) - top, "#FDF0F1")
+        ticks = list(range(60, hi + 1, 40 if hi - lo <= 240 else 120))
+        if readings and 180 not in ticks:
+            ticks.append(180)
+        for tick in ticks:
+            flag = tick == 180 and readings
+            if flag:
+                self.c.setDash(4, 3)
+            self.line(left - 5, y(tick), right + 5, y(tick), "#DA8593" if flag else GRID)
+            self.c.setDash()
             self.text(
-                left - 9,
+                left - 10,
                 y(tick) + 3,
                 tick,
-                9 if daily else 7.5,
-                VIOLET if pulse else MUTED,
-                False,
+                9 if daily else 8,
+                RED if flag else MUTED,
+                flag,
                 "right",
             )
         xs = (
@@ -218,24 +240,29 @@ class Document:
             if len(data) == 1
             else [left + i * (right - left) / (len(data) - 1) for i in range(len(data))]
         )
-        for j, color in enumerate([VIOLET] if pulse else [BLUE, TEAL]):
-            prev = None
+        for j, color in enumerate([BLUE, TEAL]):
+            for k in range(1, len(data)):
+                self.line(
+                    xs[k - 1],
+                    y(data[k - 1][j]),
+                    xs[k],
+                    y(data[k][j]),
+                    color,
+                    1.8 if daily else 1.45,
+                )
             for x, row in zip(xs, data):
-                v = row[j]
-                if v is None:
-                    prev = None
-                    continue
-                pos = (x, y(v))
-                if prev:
-                    self.line(*prev, *pos, color, 1.8 if daily else 1.15)
-                prev = pos
-            for x, row in zip(xs, data):
-                if row[j] is None:
-                    continue
-                self.dot(x, y(row[j]), color, 3.6 if daily else min(2.6, 100 / len(xs)))
+                self.dot(x, y(row[j]), color, 3.6 if daily else min(2.6, 155 / len(xs)))
                 if daily:
                     offset = -9 if ((row[0] >= row[1]) == (j == 0)) else 17
-                    self.text(x, y(row[j]) + offset, row[j], 11, color, True, "center")
+                    marked = readings and row[j] > LIMITS[j]
+                    self.text(
+                        x, y(row[j]) + offset, row[j], 11, RED if marked else color, True, "center"
+                    )
+        if readings:
+            for x, row in zip(xs, data):
+                for v, limit in zip(row, LIMITS):
+                    if v > limit:
+                        self.diamond(x, y(v), 5.4 if daily else min(4.7, 224 / len(xs)))
         return xs
 
     def overview(self, days, *, archive=False, single=False):
@@ -263,8 +290,8 @@ class Document:
                 t("bpm", "уд/мин", "уд./мин"),
             ),
             (
-                t("SBP > 180", "САД > 180", "САН > 180"),
-                f"{sum(r.sys > 180 for r in rows)} / {len(rows)}",
+                t("Above threshold", "Выше порога", "Над прага"),
+                f"{sum(exceeds(r) for r in rows)} / {len(rows)}",
                 t("Readings", "Измерения", "Измервания"),
             ),
         ]
@@ -278,7 +305,7 @@ class Document:
                 148,
                 v,
                 min(18, 107 / pdfmetrics.stringWidth(str(v), "Bold", 1)),
-                NAVY,
+                RED if (i == 1 and exceeds(peak)) or (i == 3 and any(map(exceeds, rows))) else NAVY,
                 True,
             )
             self.text(x + 11, 166, unit, 9, MUTED)
@@ -313,6 +340,7 @@ class Document:
                 L + 48,
                 R - 22,
                 daily=True,
+                readings=high,
             )
             for x, d in zip(xs, days):
                 group = self.groups[d]
@@ -325,53 +353,107 @@ class Document:
 
     def detail(self, days, *, archive=False):
         t = self.t
-        self.header(
-            t("Blood pressure & pulse", "Давление и пульс", "Кръвно налягане и пулс"),
-            days,
-            t("Appendix", "Приложение", "Приложение")
-            if archive
-            else t(
-                "Latest recorded days",
-                "Последние дни наблюдения",
-                "Последни дни с измервания",
-            ),
-        )
-        self.legend(111, True)
-        for index, d in enumerate(days):
-            group = self.groups[d]
-            base = 125 + 128 * index
-            self.line(L, base, R, base)
-            self.text(L, base + 20, d.strftime("%d.%m.%Y"), 12, NAVY, True)
-            self.text(L, base + 35, f"n = {len(group)}", 9, MUTED)
-            for j, (label, value, color) in enumerate(
-                [
-                    (t("Mean", "Среднее", "Средно"), pair_text(group), NAVY),
-                    (t("Peak", "Пик", "Пик"), pair_text(group, True), GOLD),
-                    (
-                        t("Pulse avg.", "Пульс ср.", "Ср. пулс"),
-                        mean(r.pulse for r in group) or "—",
-                        VIOLET,
-                    ),
-                ]
-            ):
-                self.text(L, base + 57 + j * 20, label, 9, MUTED)
-                self.text(L + 113, base + 57 + j * 20, value, 10.5, color, True, "right")
-            self.line(L + 122, base + 10, L + 122, base + 113)
-            xs = self.graph([(r.sys, r.dia) for r in group], base + 12, 57, L + 158, R - 16)
-            self.graph([(r.pulse,) for r in group], base + 82, 20, L + 158, R - 16, pulse=True)
-            count = min(7, len(group))
-            for i in range(count):
-                k = round(i * (len(group) - 1) / max(1, count - 1))
-                self.text(xs[k], base + 119, group[k].time or "—", 8.5, NAVY, False, "center")
+        rows = [r for d in days for r in self.groups[d]]
+        total = sum(exceeds(r) for r in rows)
         self.text(
             L,
-            785,
+            31,
+            t("APPENDIX", "ПРИЛОЖЕНИЕ", "ПРИЛОЖЕНИЕ")
+            if archive
+            else t("HOME READINGS", "ДНЕВНИК ДАВЛЕНИЯ", "ДНЕВНИК НА КРЪВНОТО НАЛЯГАНЕ"),
+            9,
+            TEAL,
+            True,
+        )
+        if self.demo:
+            self.text(
+                R,
+                31,
+                t("SYNTHETIC EXAMPLE", "ВЫМЫШЛЕННЫЕ ДАННЫЕ", "ПРИМЕРНИ ДАННИ"),
+                9,
+                GOLD,
+                True,
+                "right",
+            )
+        self.text(
+            L,
+            59,
+            t("Blood pressure", "Артериальное давление", "Артериално налягане"),
+            20,
+            NAVY,
+            True,
+        )
+        self.text(L, 77, span(days), 10, MUTED)
+        notice = t("Above threshold", "Выше порога", "Над прага")
+        self.rect(R - 116, 41, 116, 43, "#FCE8EC" if total else "#F1F6F9")
+        self.text(R - 58, 60, f"{total} / {len(rows)}", 15, RED if total else NAVY, True, "center")
+        self.text(R - 58, 75, notice, 9, RED if total else MUTED, True, "center")
+        self.legend(102)
+        stride = min(243, 653 / len(days))
+        for index, d in enumerate(days):
+            group = self.groups[d]
+            base = 115 + stride * index
+            self.line(L, base, R, base)
+            info_y = base + 16
+            peak = max(group, key=lambda r: r.sys)
+            count = sum(exceeds(r) for r in group)
+            self.text(L, info_y, d.strftime("%d.%m.%Y"), 9, NAVY, True)
+            self.text(
+                L + 70, info_y, t("Mean", "Среднее", "Средно") + " " + pair_text(group), 9, NAVY
+            )
+            self.text(
+                L + 175,
+                info_y,
+                t("Peak", "Пик", "Пик") + " " + pair_text(group, True) + " · " + (peak.time or "—"),
+                9,
+                RED if exceeds(peak) else NAVY,
+                True,
+            )
+            self.text(
+                L + 304,
+                info_y,
+                t("Avg pulse", "Ср. пульс", "Ср. пулс")
+                + " "
+                + str(mean(r.pulse for r in group) or "—"),
+                8.5,
+                MUTED,
+            )
+            if count:
+                self.rect(R - 119, base + 4, 119, 16, "#FCE8EC")
+            self.text(
+                R - 5,
+                info_y,
+                notice + f"  {count}/{len(group)}",
+                8.5,
+                RED if count else MUTED,
+                bool(count),
+                "right",
+            )
+            xs = self.graph([(r.sys, r.dia) for r in group], base + 28, stride - 51, L + 35, R - 16)
+            for k in sorted({round(i * (len(group) - 1) / 8) for i in range(9)}):
+                self.text(
+                    xs[k], base + stride - 7, group[k].time or "—", 8.5, MUTED, False, "center"
+                )
+        self.text(
+            L,
+            780,
             t(
-                "Points follow entry order at equal spacing. Selected times shown. A dash means unknown.",
-                "Точки идут в порядке записи с равным шагом. Указано время части замеров. Прочерк — нет данных.",
-                "Равни интервали по ред на записване. Показани са избрани часове. Тире означава липсващи данни.",
+                "Shading marks systolic above 180. Diamonds mark values above AHA adult thresholds.",
+                "Розовая зона — верхнее давление выше 180. Ромбы — значения выше порога AHA для взрослых.",
+                "Розовата зона показва горно налягане над 180. Ромбовете показват стойности над прага на AHA за възрастни.",
             ),
-            8.6,
+            8.1,
+            MUTED,
+        )
+        self.text(
+            L,
+            792,
+            t(
+                "Entry order, equal spacing. Selected times only. Dash = missing. Pulse in bpm.",
+                "Замеры показаны по порядку с равным шагом. Прочерк — нет данных. Пульс в уд/мин.",
+                "Измерванията са показани по ред с равни интервали. Тире — липсват данни. Пулс в уд./мин.",
+            ),
+            8.1,
             MUTED,
         )
         self.finish()

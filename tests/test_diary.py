@@ -114,10 +114,24 @@ class DiaryTest(unittest.TestCase):
 
     def test_synthetic_demo(self):
         result = report.generate(ROOT / "examples" / "synthetic.csv", self.out, ["en"], True)
-        self.assertEqual(result["readings"], 22)
+        self.assertEqual(result["readings"], 29)
         for path in result["files"]:
             for page in PdfReader(path).pages:
                 self.assertIn("SYNTHETIC EXAMPLE", page.extract_text())
+
+    def test_severe_values(self):
+        day = date(2004, 5, 3)
+        data = [(180, 120), (181, 87), (168, 121), (187, 122)]
+        rows = [diary.Reading(day, "", s, d, None, "unknown") for s, d in data]
+        self.assertEqual(list(map(report.exceeds, rows)), [False, True, True, True])
+        for row in rows:
+            diary.append(self.path, row)
+        report.generate(self.path, self.out, ["en"])
+        doc = PdfReader(self.out / "diary-en.pdf")
+        for page in doc.pages[:2]:
+            self.assertIn("3 / 4", page.extract_text())
+        self.assertIn("187/122", doc.pages[0].extract_text())
+        self.assertIn("Systolic > 180 or diastolic > 120", doc.pages[0].extract_text())
 
     def test_lock(self):
         lock = self.path.with_name(self.path.name + ".lock")
