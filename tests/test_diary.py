@@ -91,9 +91,9 @@ class DiaryTest(unittest.TestCase):
                 )
         with self.assertRaises(ValueError):
             diary.append(self.path, self.item)
-        result = report.generate(self.path, self.out, report.LANG)
+        result = report.generate(self.path, self.out, ["en", "ru", "bg"])
         self.assertEqual(len(result["files"]), 6)
-        for lang in report.LANG:
+        for lang in ["en", "ru", "bg"]:
             summary = PdfReader(self.out / f"summary-{lang}.pdf")
             self.assertEqual(len(summary.pages), 1)
             short = summary.pages[0].extract_text()
@@ -136,7 +136,7 @@ class DiaryTest(unittest.TestCase):
             for a, b in zip(rows, rows[1:])
         )
         self.assertGreaterEqual(close_pairs, 30)
-        result = report.generate(source, self.out, report.LANG, True)
+        result = report.generate(source, self.out, ["en", "ru", "bg"], True)
         self.assertEqual(result["readings"], 130)
         self.assertEqual(len(result["files"]), 6)
         labels = {"en": "SYNTHETIC EXAMPLE", "ru": "ВЫМЫШЛЕННЫЕ ДАННЫЕ", "bg": "ПРИМЕРНИ ДАННИ"}

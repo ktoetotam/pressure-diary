@@ -1,7 +1,7 @@
 {
   "name": "pressure-diary",
-  "version": "1.1.1",
-  "description": "Record home blood pressure and generate local PDF reports in English, Russian or Bulgarian.",
+  "version": "1.2.0",
+  "description": "Log home blood pressure readings and make local PDF reports in your chosen languages.",
   "skills": "./skills/",
   "interface": {
     "displayName": "Pressure Diary",

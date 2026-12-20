@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["reportlab==5.1.3", "pypdf==7.4.2"]
+# dependencies = ["reportlab==5.1.3", "pypdf==7.4.2", "uharfbuzz==0.57.0", "fonttools==4.69.1", "python-bidi==0.6.12"]
 # ///
 """Generate verified, local blood pressure diaries and one-page summaries."""
 
@@ -26,6 +26,8 @@ from reportlab.pdfgen.canvas import Canvas
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bp-log" / "scripts"))
+import languages as locales  # noqa: E402
+import lettering  # noqa: E402
 from diary import read  # noqa: E402
 
 NAVY, MUTED, GRID = "#142D46", "#496075", "#D5E2EB"
@@ -41,7 +43,6 @@ def exceeds(row):
 
 W, H = A4
 L, R = 36, W - 36
-LANG = ("en", "ru", "bg")
 
 
 def fonts():
@@ -100,7 +101,8 @@ def batches(items, size):
 
 class Document:
     def __init__(self, path, rows, lang, demo):
-        self.lang = LANG.index(lang)
+        self.lang = lang
+        self.labels = locales.pack(lang)
         self.demo = demo
         self.c = Canvas(str(path), pagesize=A4, invariant=1, pageCompression=1)
         self.c.setTitle("Pressure Diary" + (" | Synthetic example" if demo else ""))
@@ -114,19 +116,12 @@ class Document:
         self.low = min(40, min(min(r.sys, r.dia) for r in rows) // 20 * 20)
         self.high = max(220, ((max(max(r.sys, r.dia) for r in rows) + 19) // 20) * 20)
 
-    def t(self, en, ru, bg):
-        return (en, ru, bg)[self.lang]
+    def t(self, key):
+        return self.labels[key]
 
-    def text(self, x, y, value, size=10, color=NAVY, bold=False, align="left"):
-        c = self.c
-        c.setFillColor(HexColor(color))
-        c.setFont("Bold" if bold else "Book", size)
-        draw = {
-            "left": c.drawString,
-            "center": c.drawCentredString,
-            "right": c.drawRightString,
-        }
-        draw[align](x, H - y, str(value))
+    def text(self, x, y, value, size=10, color=NAVY, bold=False, align="left", limit=None):
+        self.c.setFillColor(HexColor(color))
+        lettering.draw(self.c, str(value), self.lang, x, H - y, size, bold, align, limit or R - L)
 
     def line(self, x, y, x2, y2, color=GRID, width=0.6):
         self.c.setStrokeColor(HexColor(color))
@@ -142,16 +137,17 @@ class Document:
         self.c.circle(x, H - y, radius, fill=1, stroke=0)
 
     def header(self, title, days, kind):
-        self.text(L, 34, kind.upper(), 9, TEAL, True)
+        self.text(L, 34, kind, 9, TEAL, True, limit=250)
         if self.demo:
             self.text(
                 R,
                 34,
-                self.t("SYNTHETIC EXAMPLE", "ВЫМЫШЛЕННЫЕ ДАННЫЕ", "ПРИМЕРНИ ДАННИ"),
+                self.t("SYNTHETIC EXAMPLE"),
                 9,
                 GOLD,
                 True,
                 "right",
+                limit=255,
             )
         self.text(L, 67, title, 22, NAVY, True)
         self.text(L, 87, span(days), 11, MUTED)
@@ -161,11 +157,10 @@ class Document:
         self.text(
             L,
             818,
-            self.t("Home readings", "Домашние измерения", "Домашни измервания")
-            + "   /   "
-            + span(self.days),
+            self.t("Home readings") + "   /   " + span(self.days),
             9,
             MUTED,
+            limit=385,
         )
         self.text(
             R,
@@ -195,19 +190,15 @@ class Document:
 
     def legend(self, y):
         for x, label, color in [
-            (L + 4, self.t("Systolic", "Верхнее", "Горно"), BLUE),
-            (L + 93, self.t("Diastolic", "Нижнее", "Долно"), TEAL),
+            (L + 4, self.t("Systolic"), BLUE),
+            (L + 93, self.t("Diastolic"), TEAL),
         ]:
             self.dot(x, y - 3, color, 3.3)
-            self.text(x + 9, y, label, 10, color, True)
-        label = self.t(
-            "Systolic > 180 or diastolic > 120",
-            "Верхнее > 180 или нижнее > 120",
-            "Горно > 180 или долно > 120",
-        )
+            self.text(x + 9, y, label, 10, color, True, limit=72)
+        label = self.t("Systolic > 180 or diastolic > 120")
         self.diamond(L + 192, y - 3)
-        self.text(L + 201, y, label, 9.5, RED, True)
-        self.text(R, y, self.t("mmHg", "мм рт. ст.", "mmHg"), 10, MUTED, False, "right")
+        self.text(L + 201, y, label, 9.5, RED, True, limit=248)
+        self.text(R, y, self.t("mmHg"), 10, MUTED, False, "right", limit=68)
 
     def graph(self, data, top, height, left, right, *, daily=False, readings=True):
         lo, hi = self.low, self.high
@@ -266,40 +257,37 @@ class Document:
         return xs
 
     def overview(self, days, *, archive=False, single=False):
-        t = self.t
         rows = [r for d in days for r in self.groups[d]] if archive else self.rows
         self.header(
-            t("Blood pressure", "Артериальное давление", "Артериално налягане"),
+            self.t("Blood pressure"),
             days if archive else self.days,
-            t("Appendix", "Приложение", "Приложение")
-            if archive
-            else t("Visit summary", "Для врача", "За лекаря"),
+            self.t("Appendix") if archive else self.t("Visit summary"),
         )
         self.rect(L, 104, R - L, 74)
         peak = max(rows, key=lambda r: r.sys)
         cells = [
-            (t("Average BP", "Среднее АД", "Средно АН"), pair_text(rows), "mmHg"),
+            (self.t("Average BP"), pair_text(rows), self.t("mmHg")),
             (
-                t("Peak BP", "Пик АД", "Пик на АН"),
+                self.t("Peak BP"),
                 pair_text(rows, True),
                 peak.day.strftime("%d.%m.%Y"),
             ),
             (
-                t("Mean pulse", "Средний пульс", "Среден пулс"),
+                self.t("Mean pulse"),
                 mean(r.pulse for r in rows) or "—",
-                t("bpm", "уд/мин", "уд./мин"),
+                self.t("bpm"),
             ),
             (
-                t("Above threshold", "Выше порога", "Над прага"),
+                self.t("Above threshold"),
                 f"{sum(exceeds(r) for r in rows)} / {len(rows)}",
-                t("Readings", "Измерения", "Измервания"),
+                self.t("Readings"),
             ),
         ]
         for i, (label, v, unit) in enumerate(cells):
             x = L + i * (R - L) / 4
             if i:
                 self.line(x, 116, x, 166)
-            self.text(x + 11, 122, label, 10, MUTED)
+            self.text(x + 11, 122, label, 10, MUTED, limit=113)
             self.text(
                 x + 11,
                 148,
@@ -308,29 +296,17 @@ class Document:
                 RED if (i == 1 and exceeds(peak)) or (i == 3 and any(map(exceeds, rows))) else NAVY,
                 True,
             )
-            self.text(x + 11, 166, unit, 9, MUTED)
+            self.text(x + 11, 166, unit, 9, MUTED, limit=113)
         self.legend(204)
         for high, base in [(False, 222), (True, 505)]:
             self.line(L, base, R, base)
-            title = (
-                t("Daily peak", "Пик за день", "Дневен пик")
-                if high
-                else t("Daily average", "Среднее за день", "Средно за деня")
-            )
-            self.text(L, base + 23, title, 14, NAVY, True)
+            title = self.t("Daily peak") if high else self.t("Daily average")
+            self.text(L, base + 23, title, 14, NAVY, True, limit=350)
             self.text(R, base + 23, span(days), 9.5, MUTED, False, "right")
             description = (
-                t(
-                    "Highest systolic and its paired diastolic. Time below each date.",
-                    "Максимальное верхнее и нижнее из того же замера. Под датой указано время.",
-                    "Най-високата горна стойност и долната от същото измерване. Под датата е часът.",
-                )
+                self.t("Highest systolic and its paired diastolic. Time below each date.")
                 if high
-                else t(
-                    "All readings for each day. Counts below each date.",
-                    "Среднее всех замеров за день. Под датой указано число замеров.",
-                    "Средно от всички измервания за деня. Под датата е посочен броят им.",
-                )
+                else self.t("All readings for each day. Counts below each date.")
             )
             self.text(L, base + 40, description, 9, MUTED)
             xs = self.graph(
@@ -352,42 +328,42 @@ class Document:
         self.finish(single)
 
     def detail(self, days, *, archive=False):
-        t = self.t
         rows = [r for d in days for r in self.groups[d]]
         total = sum(exceeds(r) for r in rows)
         self.text(
             L,
             31,
-            t("APPENDIX", "ПРИЛОЖЕНИЕ", "ПРИЛОЖЕНИЕ")
-            if archive
-            else t("HOME READINGS", "ДНЕВНИК ДАВЛЕНИЯ", "ДНЕВНИК НА КРЪВНОТО НАЛЯГАНЕ"),
+            self.t("APPENDIX") if archive else self.t("HOME READINGS"),
             9,
             TEAL,
             True,
+            limit=250,
         )
         if self.demo:
             self.text(
                 R,
                 31,
-                t("SYNTHETIC EXAMPLE", "ВЫМЫШЛЕННЫЕ ДАННЫЕ", "ПРИМЕРНИ ДАННИ"),
+                self.t("SYNTHETIC EXAMPLE"),
                 9,
                 GOLD,
                 True,
                 "right",
+                limit=255,
             )
         self.text(
             L,
             59,
-            t("Blood pressure", "Артериальное давление", "Артериално налягане"),
+            self.t("Blood pressure"),
             20,
             NAVY,
             True,
+            limit=393,
         )
         self.text(L, 77, span(days), 10, MUTED)
-        notice = t("Above threshold", "Выше порога", "Над прага")
+        notice = self.t("Above threshold")
         self.rect(R - 116, 41, 116, 43, "#FCE8EC" if total else "#F1F6F9")
         self.text(R - 58, 60, f"{total} / {len(rows)}", 15, RED if total else NAVY, True, "center")
-        self.text(R - 58, 75, notice, 9, RED if total else MUTED, True, "center")
+        self.text(R - 58, 75, notice, 9, RED if total else MUTED, True, "center", limit=108)
         self.legend(102)
         stride = min(243, 653 / len(days))
         for index, d in enumerate(days):
@@ -398,25 +374,23 @@ class Document:
             peak = max(group, key=lambda r: r.sys)
             count = sum(exceeds(r) for r in group)
             self.text(L, info_y, d.strftime("%d.%m.%Y"), 9, NAVY, True)
-            self.text(
-                L + 70, info_y, t("Mean", "Среднее", "Средно") + " " + pair_text(group), 9, NAVY
-            )
+            self.text(L + 70, info_y, self.t("Mean") + " " + pair_text(group), 9, NAVY, limit=99)
             self.text(
                 L + 175,
                 info_y,
-                t("Peak", "Пик", "Пик") + " " + pair_text(group, True) + " · " + (peak.time or "—"),
+                self.t("Peak") + " " + pair_text(group, True) + " · " + (peak.time or "—"),
                 9,
                 RED if exceeds(peak) else NAVY,
                 True,
+                limit=123,
             )
             self.text(
                 L + 304,
                 info_y,
-                t("Avg pulse", "Ср. пульс", "Ср. пулс")
-                + " "
-                + str(mean(r.pulse for r in group) or "—"),
+                self.t("Avg pulse") + " " + str(mean(r.pulse for r in group) or "—"),
                 8.5,
                 MUTED,
+                limit=94,
             )
             if count:
                 self.rect(R - 119, base + 4, 119, 16, "#FCE8EC")
@@ -428,6 +402,7 @@ class Document:
                 RED if count else MUTED,
                 bool(count),
                 "right",
+                limit=110,
             )
             xs = self.graph([(r.sys, r.dia) for r in group], base + 28, stride - 51, L + 35, R - 16)
             for k in sorted({round(i * (len(group) - 1) / 8) for i in range(9)}):
@@ -437,10 +412,8 @@ class Document:
         self.text(
             L,
             780,
-            t(
-                "Shading marks systolic above 180. Diamonds mark values above AHA adult thresholds.",
-                "Розовая зона — верхнее давление выше 180. Ромбы — значения выше порога AHA для взрослых.",
-                "Розовата зона показва горно налягане над 180. Ромбовете показват стойности над прага на AHA за възрастни.",
+            self.t(
+                "Shading marks systolic above 180. Diamonds mark values above AHA adult thresholds."
             ),
             8.1,
             MUTED,
@@ -448,10 +421,8 @@ class Document:
         self.text(
             L,
             792,
-            t(
-                "Entry order, equal spacing. Selected times only. Dash = missing. Pulse in bpm.",
-                "Замеры показаны по порядку с равным шагом. Прочерк — нет данных. Пульс в уд/мин.",
-                "Измерванията са показани по ред с равни интервали. Тире — липсват данни. Пулс в уд./мин.",
+            self.t(
+                "Entry order, equal spacing. Selected times only. Dash = missing. Pulse in bpm."
             ),
             8.1,
             MUTED,
@@ -459,41 +430,40 @@ class Document:
         self.finish()
 
     def table(self):
-        t = self.t
         names = [
-            t("No.", "№", "№"),
-            t("Date", "Дата", "Дата"),
-            t("Time", "Время", "Час"),
-            t("Sys", "САД", "САН"),
-            t("Dia", "ДАД", "ДАН"),
-            t("Pulse", "Пульс", "Пулс"),
-            t("Arm", "Рука", "Ръка"),
+            self.t("No."),
+            self.t("Date"),
+            self.t("Time"),
+            self.t("Sys"),
+            self.t("Dia"),
+            self.t("Pulse"),
+            self.t("Arm"),
         ]
         arms = {
-            "left": t("Left", "Левая", "Лява"),
-            "right": t("Right", "Правая", "Дясна"),
+            "left": self.t("Left"),
+            "right": self.t("Right"),
             "unknown": "—",
         }
         cols = [L + 22, L + 113, L + 202, L + 275, L + 335, L + 408, L + 483]
         entries = sorted(enumerate(self.rows, 1), key=lambda p: p[1].day)
         for chunk in batches(entries, 30):
             self.header(
-                t("Measurements", "Дневник измерений", "Дневник на измерванията"),
+                self.t("Measurements"),
                 [chunk[0][1].day, chunk[-1][1].day],
-                t("Appendix", "Приложение", "Приложение"),
+                self.t("Appendix"),
             )
             self.text(
                 R,
                 87,
-                t("mmHg  /  bpm", "мм рт. ст.  /  уд/мин", "mmHg  /  уд./мин"),
+                self.t("mmHg  /  bpm"),
                 9,
                 MUTED,
                 False,
                 "right",
             )
             self.rect(L, 103, R - L, 25, NAVY)
-            for x, label in zip(cols, names):
-                self.text(x, 120, label, 10, "#FFFFFF", True, "center")
+            for x, label, width in zip(cols, names, [39, 93, 76, 59, 53, 70, 69]):
+                self.text(x, 120, label, 10, "#FFFFFF", True, "center", limit=width)
             for j, (num, r) in enumerate(chunk):
                 y = 128 + 22 * j
                 if j % 2 == 0:
@@ -516,6 +486,7 @@ class Document:
                         {3: BLUE, 4: TEAL, 5: VIOLET}.get(i, NAVY),
                         i in (3, 4),
                         "center",
+                        limit=68,
                     )
                 self.expected.append(list(map(str, values)))
             self.finish()
@@ -542,13 +513,25 @@ def verify(path, expected):
         return
     pages = list(batches(expected, 30))
     for page, records in zip(list(pdf.pages)[-len(pages) :], pages, strict=True):
-        tokens = page.extract_text().split()
-        actual = [v for record in records for v in record]
+        tokens = []
+
+        def visual_text(op, args, *_):
+            if op == b"BDC" and len(args) > 1 and isinstance(args[1], dict):
+                tokens.extend(str(args[1].get("/ActualText", "")).split())
+
+        page.extract_text(
+            visitor_text=lambda value, *_: tokens.extend(value.split()),
+            visitor_operand_before=visual_text,
+        )
+        actual = [token for record in records for v in record for token in v.split()]
         if not any(tokens[i : i + len(actual)] == actual for i in range(len(tokens))):
             raise ValueError("table validation failed")
 
 
 def generate(source, out, languages, demo=False):
+    languages = locales.normalized(list(languages))
+    for language in languages:
+        locales.pack(language)
     rows = read(source)
     if not rows:
         raise ValueError("empty diary")
@@ -577,10 +560,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--lang", nargs="+", choices=LANG, default=["en"])
+    parser.add_argument(
+        "--lang", nargs="+", metavar="TAG", help="override saved languages for this run"
+    )
     parser.add_argument("--demo", action="store_true", help="mark synthetic example pages")
     args = parser.parse_args()
     try:
-        print(json.dumps(generate(args.csv, args.out, args.lang, args.demo)))
+        print(json.dumps(generate(args.csv, args.out, locales.resolve(args.lang), args.demo)))
     except (ValueError, OSError, csv.Error) as exc:
         parser.exit(2, f"Could not generate report: {exc}\n")
