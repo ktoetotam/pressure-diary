@@ -12,7 +12,7 @@ New here? Read the step-by-step **[User Manual & Use Cases](MANUAL.md)** (monito
 **bp-report** generates one unified A4 PDF per language (`report-<lang>.pdf`):
 
 - **Page 1 — Visit summary:** Four KPIs (with Grade 2/3 counts), a "What to say in one minute" doctor summary, color-coded hypertension grade bands, full-span daily average & peak charts with medication-change markers, a dedicated pulse chart, and an emergency warning strip.
-- **Page 2 — Recent days, About me & medication plan:** Full-width charts for the latest 3–4 days (with symptom/rest tags) plus profile badges and your medication schedule (`--meds`).
+- **Page 2 — Recent days, About me & medication plan:** One combined chart for the latest 3–4 days with day separators, a per-day summary strip, symptom/rest tags and a matching pulse chart, plus profile badges and your medication schedule (`--meds`).
 - **Page 3 — For the next appointment:** Numbered "Points to raise" with `Ask:` questions, done/open checks, practical day-to-day reminders, and red-flag emergency symptoms.
 - **Page 4 — Diagnostics & evidence:** Visual blood/lab reference-range bars, urine analyses, and ECG summaries with links to archived source files (`--labs`).
 - **Page 5+ — Measurements appendix:** Complete paginated table of every logged reading with grade colors, optional conditions/notes column, and medication-milestone dividers.
@@ -124,8 +124,8 @@ The logger writes these six columns (or seven columns with an optional `notes` c
 - The daily peak is the highest systolic value paired with the diastolic value from that measurement. The first matching CSV row wins a tie.
 - The four figures cover the complete input. The last figure counts readings above the [American Heart Association severe range thresholds](https://www.heart.org/en/health-topics/high-blood-pressure/understanding-blood-pressure-readings) for adults. A systolic value above 180 or a diastolic value above 120 mmHg counts once per reading, even if both qualify. These highlights do not establish an emergency. This display is intended for nonpregnant adults.
 - Red diamonds mark individual values over those limits on the daily detail and peak charts. Pink shading marks the systolic range above 180 only. The count includes all qualifying readings, even when a different reading represents that day's peak.
-- Each daily header shows the date, average pressure, highest systolic pair and its time, average pulse and count above threshold. Individual pulse values remain in the tables.
-- The summary charts cover up to ten most recent recorded days. Earlier daily charts appear in the appendix. The individual day plots follow file order at equal spacing. A dash indicates missing data.
+- On the recent days page, a summary strip shows each day's date, average pressure, highest systolic pair, average pulse and count above threshold. One chart plots every reading of those days in order, with vertical lines between days, and a pulse chart below it shares the same columns.
+- The summary charts cover up to ten most recent recorded days. Earlier daily charts appear in the appendix. The recent days chart follows file order at equal spacing. A dash indicates missing data.
 - The scripts verify the one-page length and extract every table row from the finished PDF before releasing the files.
 
 ## Privacy and scope
