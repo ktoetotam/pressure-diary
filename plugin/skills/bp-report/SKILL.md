@@ -32,7 +32,7 @@ With uv, run `uv run --script scripts/report.py "$CSV" --out "$OUT"` on first us
 
 The script outputs **one unified PDF per language (`report-<lang>.pdf`)** containing:
 1. **Page 1 (Doctor overview):** Top-line KPIs (both systolic `≥180` and diastolic `≥110`), `"What to say in one minute"` card, per-point hypertension grade coloring for both systolic and diastolic, full-span daily average & peak charts (1 dot/day, scaling cleanly to 100+ days) with medication milestones, dedicated pulse trend chart (`100 bpm` dashed line), and emergency warning strip.
-2. **Page 2 (Recent days, About me & Medication plan):** Full-width reading-by-reading detail for the latest 3–4 days (with `rested`/`headache`/`lying` condition tags under each time) plus `About me` and `What I take` cards.
+2. **Page 2 (Recent days, About me & Medication plan):** One combined reading-by-reading chart for the latest 3–4 days, separated by day lines, with a per-day summary strip (mean, peak, average pulse, count above threshold), `rested`/`headache`/`lying` condition tags under each time, and a matching pulse chart with each value labelled, plus `About me` and `What I take` cards.
 3. **Page 3 (For the next appointment — when `points` or `day_to_day` provided):** Numbered `"Points to raise, most pressing first"` with `Ask:` questions, two-column `"Checks: done & still open"` + `"Day to day"` reminders, and emergency red-flag symptoms box.
 4. **Page 4 (Labs, Urine & ECG — when `--labs` provided):** Visual lab reference-range bars, test dates, archived evidence link, and methodology/provenance note.
 5. **Following pages:** Complete paginated measurement table with exact hypertension grade colors, full **`Conditions / Notes`** column, and bold medication-milestone divider rows.

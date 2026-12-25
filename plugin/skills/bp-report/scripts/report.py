@@ -683,6 +683,101 @@ class Document:
         )
         self.finish()
 
+    def recent_chart(self, days, top, bottom):
+        """One reading-by-reading chart for the recent days, with a pulse strip below it.
+
+        Each column is one reading in file order at equal spacing. Vertical lines separate
+        the days, and a summary strip above the chart gives each day's mean, peak, average
+        pulse and above-threshold count.
+        """
+        group_rows = [(d, r) for d in days for r in self.groups[d]]
+        rows = [r for _, r in group_rows]
+        left, right = L + 35, R - 16
+
+        # Per-day summary strip
+        strip_h = 44
+        gap = 6
+        box_w = (R - L - gap * (len(days) - 1)) / len(days)
+        for i, d in enumerate(days):
+            group = self.groups[d]
+            count = sum(exceeds(r) for r in group)
+            bx = L + i * (box_w + gap)
+            self.rect(bx, top, box_w, strip_h, "#FCE8EC" if count else "#F1F6F9")
+            self.text(bx + 6, top + 12, d.strftime("%d.%m.%Y"), 8.6, NAVY, True, limit=box_w - 60)
+            self.text(
+                bx + box_w - 6,
+                top + 12,
+                f"{count}/{len(group)}",
+                8.2,
+                RED if count else MUTED,
+                bool(count),
+                "right",
+                limit=50,
+            )
+            peak = max(group, key=lambda r: r.sys)
+            self.text(
+                bx + 6,
+                top + 25,
+                self.t("Mean") + " " + pair_text(group) + " · " + self.t("Peak") + " " + pair_text(group, True),
+                7.4,
+                RED if exceeds(peak) else NAVY,
+                False,
+                limit=box_w - 12,
+            )
+            self.text(
+                bx + 6,
+                top + 36,
+                self.t("Avg pulse") + " " + str(mean(r.pulse for r in group) or "—"),
+                7.4,
+                VIOLET,
+                False,
+                limit=box_w - 12,
+            )
+
+        # Blood pressure chart
+        chart_top = top + strip_h + 26
+        avail = bottom - chart_top
+        bp_h = avail * 0.52
+        xs = self.bp_graph([(r.sys, r.dia) for r in rows], chart_top, bp_h, left, right, daily=True)
+
+        # Time and condition labels under each reading
+        label_y = chart_top + bp_h + 14
+        step = max(1, round(len(rows) / 16))
+        for k in range(0, len(rows), step):
+            self.text(xs[k], label_y, rows[k].time or "—", 7.4, NAVY, False, "center")
+            tag = short_tag(rows[k])
+            if tag:
+                self.text(xs[k], label_y + 9, tag, 6.6, MUTED, False, "center", limit=64)
+
+        # Pulse strip under the labels, sharing the same x positions
+        pulse_top = label_y + 26
+        self.text(L, pulse_top - 4, self.t("Pulse"), 8.6, VIOLET, True, limit=120)
+        self.text(R, pulse_top - 4, self.t("bpm") + " · dashed = 100 bpm", 7.4, VIOLET, False, "right")
+        pulse_h = max(40, bottom - pulse_top - 8)
+        pulses = [r.pulse for r in rows]
+        if any(p is not None for p in pulses):
+            pxs = self.pulse_graph(pulses, [None] * len(pulses), pulse_top + 4, pulse_h, left, right, rows)
+            lo = min(50, (min(p for p in pulses if p is not None) // 10) * 10)
+            hi = max(120, ((max(p for p in pulses if p is not None) + 9) // 10) * 10)
+            if len(rows) <= 16:
+                for x, p in zip(pxs, pulses):
+                    if p is not None:
+                        py = pulse_top + 4 + pulse_h * (hi - p) / (hi - lo)
+                        self.text(x, py - 5, p, 7.6, VIOLET, True, "center")
+        else:
+            self.text(left, pulse_top + 20, "—", 10, MUTED)
+
+        # Day separators and date labels across both charts
+        start = 0
+        for d in days:
+            n = len(self.groups[d])
+            if start:
+                sx = (xs[start - 1] + xs[start]) / 2
+                self.line(sx, chart_top - 6, sx, bottom - 4, "#9FB3C2", 0.8)
+            mid = (xs[start] + xs[start + n - 1]) / 2
+            self.text(mid, chart_top - 9, d.strftime("%d.%m"), 8.2, NAVY, True, "center")
+            start += n
+
     def page_recent_and_meds(self):
         """Page 2: Recent 3-4 Days Detail Charts + Medication Plan & Doctor Summary Note."""
         days = self.days[-4:]
@@ -702,56 +797,7 @@ class Document:
 
         has_meds = bool(self.meds and (self.meds.get("items") or self.meds.get("profile")))
         detail_bottom = 595 if has_meds else 760
-        stride = min(155, (detail_bottom - 122) / len(days))
-        for index, d in enumerate(days):
-            group = self.groups[d]
-            base = 122 + stride * index
-            self.line(L, base, R, base)
-            info_y = base + 14
-            peak = max(group, key=lambda r: r.sys)
-            count = sum(exceeds(r) for r in group)
-            self.text(L, info_y, d.strftime("%d.%m.%Y"), 9, NAVY, True)
-            self.text(L + 70, info_y, self.t("Mean") + " " + pair_text(group), 9, NAVY, limit=99)
-            self.text(
-                L + 175,
-                info_y,
-                self.t("Peak") + " " + pair_text(group, True) + " · " + (peak.time or "—"),
-                9,
-                RED if exceeds(peak) else NAVY,
-                True,
-                limit=123,
-            )
-            self.text(
-                L + 304,
-                info_y,
-                self.t("Avg pulse") + " " + str(mean(r.pulse for r in group) or "—"),
-                8.5,
-                VIOLET,
-                False,
-                limit=94,
-            )
-            if count:
-                self.rect(R - 119, base + 3, 119, 15, "#FCE8EC")
-            self.text(
-                R - 5,
-                info_y,
-                notice + f"  {count}/{len(group)}",
-                8.5,
-                RED if count else MUTED,
-                bool(count),
-                "right",
-                limit=110,
-            )
-            xs = self.bp_graph([(r.sys, r.dia) for r in group], base + 22, stride - 48, L + 35, R - 16)
-            for k in sorted({round(i * (len(group) - 1) / 8) for i in range(9)}):
-                self.text(
-                    xs[k], base + stride - 14, group[k].time or "—", 7.8, NAVY, False, "center"
-                )
-                tag = short_tag(group[k])
-                if tag:
-                    self.text(
-                        xs[k], base + stride - 5, tag, 6.8, MUTED, False, "center", limit=68
-                    )
+        self.recent_chart(days, 122, detail_bottom)
 
         if has_meds:
             med_top = 608

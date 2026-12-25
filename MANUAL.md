@@ -43,7 +43,7 @@ On first use, the agent asks:
 
 You get **one unified A4 PDF per language (`report-<lang>.pdf`)** containing:
 - **Page 1 — Visit summary:** Four KPIs (with Grade 2/3 counts), a "What to say in one minute" doctor summary, color-coded hypertension grade bands, full-span daily average & peak charts with medication-change markers, a dedicated pulse chart, and an emergency warning strip.
-- **Page 2 — Recent days, About me & medication plan:** Full-width charts for the latest 3–4 days (with symptom/rest tags) plus profile badges and your medication schedule (`--meds`).
+- **Page 2 — Recent days, About me & medication plan:** One combined chart for the latest 3–4 days with day separators, a per-day summary strip, symptom/rest tags and a matching pulse chart, plus profile badges and your medication schedule (`--meds`).
 - **Page 3 — For the next appointment:** Numbered "Points to raise" with `Ask:` questions, done/open checks, practical day-to-day reminders, and red-flag emergency symptoms.
 - **Page 4 — Diagnostics & evidence:** Visual blood/lab reference-range bars, urine analyses, and ECG summaries with links to archived source files (`--labs`).
 - **Page 5+ — Measurements appendix:** Complete paginated table of every logged reading with grade colors, optional conditions/notes column, and medication-milestone dividers.
